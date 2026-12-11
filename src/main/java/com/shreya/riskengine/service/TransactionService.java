@@ -17,6 +17,9 @@ import com.shreya.riskengine.repository.specification.TransactionSpecification;
 import org.springframework.data.jpa.domain.Specification;
 import java.time.LocalDateTime;
 
+import com.shreya.riskengine.event.TransactionCreatedEvent;
+import com.shreya.riskengine.kafka.TransactionEventProducer;
+
 import java.math.BigDecimal;
 import java.util.Arrays;
 
@@ -27,8 +30,12 @@ public class TransactionService {
 
     private final TransactionRepository repository;
 
-    public TransactionService(TransactionRepository repository) {
+    private final TransactionEventProducer eventProducer;
+
+    public TransactionService(TransactionRepository repository,
+                              TransactionEventProducer eventProducer) {
         this.repository = repository;
+        this.eventProducer = eventProducer;
     }
 
     public TransactionResponse create(TransactionRequest request) {
@@ -70,7 +77,30 @@ public class TransactionService {
         transaction.setRiskLevel(level);
         transaction.setFlagged(level == RiskLevel.HIGH);
 
-        return mapToResponse(repository.save(transaction));
+        // Step 1: Save transaction in MySQL
+        Transaction savedTransaction = repository.save(transaction);
+
+// Step 2: Convert saved transaction into response
+        TransactionResponse response = mapToResponse(savedTransaction);
+
+// Step 3: Create Kafka event
+        TransactionCreatedEvent event = new TransactionCreatedEvent(
+                response.id(),
+                response.amount(),
+                response.currency(),
+                response.channel(),
+                response.international(),
+                response.riskScore(),
+                response.riskLevel(),
+                response.flagged(),
+                response.createdAt()
+        );
+
+// Step 4: Publish event to Kafka
+        eventProducer.publish(event);
+
+// Step 5: Return API response
+        return response;
     }
 
     public TransactionResponse getById(Long id) {
