@@ -26,11 +26,16 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import java.util.List;
 
+import com.shreya.riskengine.kafka.TransactionEventProducer;
+
 @ExtendWith(MockitoExtension.class)
 class TransactionServiceTest {
 
     @Mock
     private TransactionRepository repository;
+
+    @Mock
+    private TransactionEventProducer eventProducer;
 
     @InjectMocks
     private TransactionService service;
